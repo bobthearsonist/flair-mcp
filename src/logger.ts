@@ -1,7 +1,7 @@
 import pino from "pino";
 import { config } from "./config.js";
 
-export const logger = pino({
+const options = {
   level: config.logLevel,
   ...(config.logFile
     ? {
@@ -14,4 +14,8 @@ export const logger = pino({
         }
       }
     : {})
-});
+};
+
+// In stdio mode stdout carries the MCP protocol, so logs must go to stderr.
+export const logger =
+  config.transport === "stdio" && !config.logFile ? pino(options, pino.destination(2)) : pino(options);
