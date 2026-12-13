@@ -11,6 +11,7 @@ Use Flair MCP tools to answer comfort/control questions quickly, clearly, and sa
 ## Use This Skill When
 - The user asks about structures, rooms, vents, pucks, thermostats, remote sensors, or device state.
 - The user asks to compare room temperatures with vent state (for example: open vents in cold rooms).
+- The user asks about or wants to change schedules: which is active, what each event does, or event times, days and set points.
 - The user asks to change vent settings or other write operations.
 
 ## Required Preconditions
@@ -53,6 +54,10 @@ Keep default responses L1+L2 unless the user explicitly requests deeper detail.
 - "Get open vents in rooms colder than X" -> `list_open_vents_in_cold_rooms` (convenience shortcut)
 - "Inspect this exact object" -> `get_resource` / `get_related_resources`
 - "Set vent to X%" -> `set_vent_percent_open_and_verify` (preferred, confirmation required)
+- "What schedules do I have / which is active?" -> `list_schedules`
+- "What does this schedule do?" -> `list_schedule_events`
+- "Switch to the winter schedule" -> `set_active_schedule` (confirmation required)
+- "Change / add / remove a schedule event" -> `update_schedule_event` / `create_schedule_event` / `delete_schedule_event` (confirmation required)
 
 ## Fast Paths (Use First)
 - Temperature + devices question: `list_device_room_temperatures`
@@ -68,13 +73,18 @@ Avoid multi-call fan-out when one aggregate tool can answer directly.
 4. Only expose raw payload when asked.
 
 ## Write Workflow (Safety Gate)
-Before any write (`set_vent_percent_open_and_verify`, `update_resource_attributes`, `create_resource`):
+Before any write (`set_vent_percent_open_and_verify`, the schedule write tools, `update_resource_attributes`, `create_resource`):
 1. Echo target and planned change.
 2. Request explicit confirmation.
 3. Prefer `dry_run=true` first where available.
 4. Execute and return a concise success/failure summary.
 
 For vent state changes, prefer `set_vent_percent_open_and_verify` so the write and verification happen in one MCP call.
+
+For schedule changes, show the event as `list_schedule_events` reports it (days, times, set point in both
+scales, rooms) next to the change, and run the tool with `dry_run=true` first. For deletes, the dry run
+returns the event that would be removed. Writes are not retried; if one times out, read the schedule again
+before repeating it.
 
 ## Output Contract (Always)
 1. Start with one direct sentence.

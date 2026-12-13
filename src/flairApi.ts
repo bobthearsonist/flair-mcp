@@ -347,16 +347,32 @@ export class FlairApiClient {
   }
 
   async updateResourceAttributes(resourceType: string, resourceId: string, attributes: Record<string, unknown>) {
-    const path = `${await this.resolveResourcePath(resourceType)}/${encodeURIComponent(resourceId)}`;
-    const payload = {
-      data: {
-        type: resourceType,
-        id: resourceId,
-        attributes
-      }
-    };
+    return this.patchResource(resourceType, resourceId, attributes);
+  }
 
-    return await this.requestJsonApi("PATCH", path, { body: payload });
+  async patchResource(
+    resourceType: string,
+    resourceId: string,
+    attributes: Record<string, unknown>,
+    relationships?: Record<string, unknown>
+  ) {
+    const path = `${await this.resolveResourcePath(resourceType)}/${encodeURIComponent(resourceId)}`;
+    const data: Record<string, unknown> = {
+      type: resourceType,
+      id: resourceId,
+      attributes
+    };
+    if (relationships && Object.keys(relationships).length > 0) {
+      data.relationships = relationships;
+    }
+
+    return await this.requestJsonApi("PATCH", path, { body: { data } });
+  }
+
+  async deleteResource(resourceType: string, resourceId: string) {
+    const path = `${await this.resolveResourcePath(resourceType)}/${encodeURIComponent(resourceId)}`;
+    await this.requestJsonApi("DELETE", path);
+    return { deleted: true, type: resourceType, id: resourceId };
   }
 
   async createResource(
@@ -1039,7 +1055,9 @@ export class FlairApiClient {
     }
   ): Promise<JsonApiDocument> {
     const auth = options?.auth ?? true;
-    const retryMax = options?.retryMax ?? config.retryMax;
+    // Only reads are retried: a POST or PATCH that timed out may still have been applied, so
+    // replaying it could create a duplicate resource or apply a change twice.
+    const retryMax = method.toUpperCase() === "GET" ? options?.retryMax ?? config.retryMax : 0;
 
     let attempt = 0;
     while (true) {
@@ -1157,6 +1175,12 @@ export class FlairApiClient {
     const url = path.startsWith("http://") || path.startsWith("https://")
       ? new URL(path)
       : new URL(path.startsWith("/") ? path : `/${path}`, `${config.flairApiBaseUrl}/`);
+
+    // Absolute URLs come from API responses (pagination and relationship links). Every request
+    // carries the bearer token, so refuse any link that points away from the Flair API.
+    if (url.origin !== new URL(config.flairApiBaseUrl).origin) {
+      throw new FlairApiError(`Refusing request to ${url.origin}: not the configured Flair API origin`);
+    }
 
     if (query) {
       for (const [key, value] of Object.entries(query)) {

@@ -86,14 +86,39 @@ Setup can install this automatically when OpenClaw is detected.
 - `list_resources`
 - `get_resource`
 - `get_related_resources`
+- `list_schedules` (a structure's schedules and which one is active)
+- `list_schedule_events` (times, day names, set point in C and F, mode, rooms)
 
 ### Write/control (disabled by default)
+- `set_active_schedule`
+- `update_schedule_event`
+- `create_schedule_event`
+- `delete_schedule_event`
 - `update_resource_attributes`
 - `create_resource`
 - `set_vent_percent_open`
 - `set_vent_percent_open_and_verify` (preferred: write + state verification)
 
 Enable writes via setup (`FLAIR_PERMISSION_MODE=write`) or `WRITE_TOOLS_ENABLED=true`.
+Every write tool except `set_vent_percent_open_and_verify` accepts `dry_run: true`, which returns the request without sending it.
+
+The generic `update_resource_attributes` and `create_resource` tools only accept the resource types in
+`WRITE_RESOURCE_TYPES` (comma-separated). It defaults to device and schedule types (`structures`, `rooms`,
+`vents`, `vent-states`, `pucks`, `puck2s`, `hvac-units`, `thermostats`, `schedules`, `schedule-events`), so
+account resources such as `users` and `oauth2-clients` stay read-only. Set it to `*` to allow every type.
+
+### Schedules
+
+Flair's public docs only cover switching a structure's active schedule, but the API also serves
+`schedules` and `schedule-events`. The schedule tools wrap them:
+
+- Days are day names (`mon` ... `sun`); Flair stores them as a bitmask with Monday in bit 0
+  (weekdays = 31, weekends = 96).
+- Times are 24-hour `HH:MM` or `HH:MM:SS`. An event may end before it starts to run overnight.
+- Set points can be given in Celsius (`set_point_c`) or Fahrenheit (`set_point_f`); Flair stores Celsius.
+
+Only GET requests are retried on failure. A POST, PATCH or DELETE that times out may still have been
+applied, so check the result with a read before trying again.
 
 ## Fast Query Examples
 
@@ -112,6 +137,27 @@ npx -y mcporter call --server flair --tool set_vent_percent_open_and_verify --ar
 ```
 
 `set_vent_percent_open_and_verify` is available only when write mode is enabled.
+
+## Running over stdio
+
+The server listens on HTTP by default. For MCP clients that launch servers as a subprocess, set
+`MCP_TRANSPORT=stdio`; logs then go to stderr (or `LOG_FILE`) so stdout carries only MCP messages.
+
+```json
+{
+  "mcpServers": {
+    "flair": {
+      "command": "node",
+      "args": ["/path/to/flair-mcp/dist/index.js"],
+      "env": {
+        "MCP_TRANSPORT": "stdio",
+        "FLAIR_CLIENT_ID": "...",
+        "FLAIR_CLIENT_SECRET": "..."
+      }
+    }
+  }
+}
+```
 
 ## OpenClaw + mcporter
 

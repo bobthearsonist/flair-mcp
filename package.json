@@ -1,14 +1,15 @@
 {
   "name": "flair-mcp",
   "version": "0.1.0",
-  "description": "Model Context Protocol server for Flair API (structures, rooms, vents, devices)",
+  "description": "Model Context Protocol server for Flair API (structures, rooms, vents, devices, schedules)",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --import ./test/setup.ts --test test/*.test.ts"
   },
   "keywords": [
     "mcp",

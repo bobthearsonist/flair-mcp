@@ -13,7 +13,24 @@ const boolFromEnv = (value: string | undefined, defaultValue: boolean) => {
   return ["1", "true", "yes", "y"].includes(value.toLowerCase());
 };
 
+// Resource types the generic write tools (update_resource_attributes, create_resource,
+// delete_resource) may touch when WRITE_RESOURCE_TYPES is unset. Account-level types such as
+// users, oauth2-clients and invitations are deliberately excluded; set "*" to allow any type.
+export const DEFAULT_WRITE_RESOURCE_TYPES = [
+  "structures",
+  "rooms",
+  "vents",
+  "vent-states",
+  "pucks",
+  "puck2s",
+  "hvac-units",
+  "thermostats",
+  "schedules",
+  "schedule-events"
+];
+
 const schema = z.object({
+  MCP_TRANSPORT: z.enum(["http", "stdio"]).default("http"),
   PORT: z.coerce.number().int().positive().default(8090),
   PUBLIC_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
   MCP_HTTP_PATH: z.string().default("/mcp"),
@@ -33,6 +50,7 @@ const schema = z.object({
   ALLOWED_MCP_HOSTS: z.preprocess(emptyToUndefined, z.string().optional()),
   ALLOWED_MCP_ORIGINS: z.preprocess(emptyToUndefined, z.string().optional()),
   WRITE_TOOLS_ENABLED: z.preprocess(emptyToUndefined, z.string().optional()),
+  WRITE_RESOURCE_TYPES: z.preprocess(emptyToUndefined, z.string().optional()),
 
   LOG_LEVEL: z.string().default("info"),
   LOG_FILE: z.preprocess(emptyToUndefined, z.string().optional())
@@ -75,7 +93,15 @@ if (!allowedHosts.includes("127.0.0.1")) {
   allowedHosts.push("127.0.0.1");
 }
 
+const writeResourceTypes = env.WRITE_RESOURCE_TYPES
+  ? splitCsv(env.WRITE_RESOURCE_TYPES).map((v) => v.toLowerCase())
+  : DEFAULT_WRITE_RESOURCE_TYPES;
+
+export const isWritableResourceType = (resourceType: string, allowed: string[] = writeResourceTypes) =>
+  allowed.includes("*") || allowed.includes(resourceType.toLowerCase());
+
 export const config = {
+  transport: env.MCP_TRANSPORT,
   port: env.PORT,
   publicUrl: env.PUBLIC_URL,
   mcpPath: env.MCP_HTTP_PATH,
@@ -95,6 +121,7 @@ export const config = {
   allowedHosts,
   allowedOrigins: splitCsv(env.ALLOWED_MCP_ORIGINS).map((v) => v.toLowerCase()),
   writeToolsEnabled: boolFromEnv(env.WRITE_TOOLS_ENABLED, false),
+  writeResourceTypes,
 
   logLevel: env.LOG_LEVEL,
   logFile: env.LOG_FILE && env.LOG_FILE.trim().length > 0 ? env.LOG_FILE.trim() : undefined

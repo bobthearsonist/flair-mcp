@@ -10,6 +10,10 @@
 - OAuth secrets loaded from environment only (`.env` is ignored by git).
 - Access token cached in memory only; not persisted on disk.
 - Write operations disabled by default.
+- When writes are enabled, the generic write tools only accept device and schedule resource types
+  (`WRITE_RESOURCE_TYPES`), so account resources such as `users` stay read-only.
+- The bearer token is only sent to the configured Flair API origin, even when a response links elsewhere.
+- Write requests are not retried, so a timed-out create cannot be duplicated.
 - Host allowlist enforced for MCP endpoint.
 - Optional origin allowlist support.
 - Structured logs with no token output.
