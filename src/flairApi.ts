@@ -258,43 +258,8 @@ export class FlairApiClient {
     const path = await this.resolveResourcePath(resourceType);
     const query = this.createResourceQuery(options);
     const maxItems = options?.maxItems && options.maxItems > 0 ? options.maxItems : undefined;
-    let doc = await this.requestJsonApi("GET", path, { query });
-
-    let data = Array.isArray(doc.data) ? doc.data : doc.data ? [doc.data] : [];
-    let included = doc.included;
-    let pagesFetched = 1;
-    const visitedNext = new Set<string>();
-    let nextLink = extractNextLink(doc);
-
-    while (nextLink && (!maxItems || data.length < maxItems)) {
-      if (visitedNext.has(nextLink)) break;
-      visitedNext.add(nextLink);
-
-      const nextDoc = await this.requestJsonApi("GET", nextLink);
-      const nextData = Array.isArray(nextDoc.data) ? nextDoc.data : nextDoc.data ? [nextDoc.data] : [];
-      data = data.concat(nextData);
-      included = mergeIncludedResources(included, nextDoc.included);
-      doc = {
-        ...doc,
-        links: nextDoc.links ?? doc.links,
-        meta: nextDoc.meta ?? doc.meta
-      };
-      pagesFetched += 1;
-      if (pagesFetched >= 20) break;
-
-      nextLink = extractNextLink(nextDoc);
-    }
-
-    if (maxItems && data.length > maxItems) {
-      data = data.slice(0, maxItems);
-    }
-
-    return {
-      data,
-      meta: doc.meta,
-      links: doc.links,
-      included
-    };
+    const doc = await this.requestJsonApi("GET", path, { query });
+    return this.collectPages(doc, maxItems);
   }
 
   async getResource(resourceType: string, resourceId: string, include?: string) {
@@ -337,12 +302,58 @@ export class FlairApiClient {
       query: Object.keys(query).length > 0 ? query : undefined
     });
 
-    const data = Array.isArray(doc.data) ? doc.data : doc.data ? [doc.data] : [];
+    // An explicit page number asks for that page only; otherwise return every
+    // page, so callers that plan changes from the list never act on a
+    // truncated relationship.
+    if (options?.pageNumber) {
+      return {
+        data: Array.isArray(doc.data) ? doc.data : doc.data ? [doc.data] : [],
+        meta: doc.meta,
+        links: doc.links,
+        included: doc.included
+      };
+    }
+    return this.collectPages(doc);
+  }
+
+  // Follows JSON:API `links.next` from `first`, concatenating data and merging
+  // included resources. Stops at maxItems, a repeated link, or 20 pages.
+  private async collectPages(first: JsonApiDocument, maxItems?: number) {
+    let doc = first;
+    let data = Array.isArray(doc.data) ? doc.data : doc.data ? [doc.data] : [];
+    let included = doc.included;
+    let pagesFetched = 1;
+    const visitedNext = new Set<string>();
+    let nextLink = extractNextLink(doc);
+
+    while (nextLink && (!maxItems || data.length < maxItems)) {
+      if (visitedNext.has(nextLink)) break;
+      visitedNext.add(nextLink);
+
+      const nextDoc = await this.requestJsonApi("GET", nextLink);
+      const nextData = Array.isArray(nextDoc.data) ? nextDoc.data : nextDoc.data ? [nextDoc.data] : [];
+      data = data.concat(nextData);
+      included = mergeIncludedResources(included, nextDoc.included);
+      doc = {
+        ...doc,
+        links: nextDoc.links ?? doc.links,
+        meta: nextDoc.meta ?? doc.meta
+      };
+      pagesFetched += 1;
+      if (pagesFetched >= 20) break;
+
+      nextLink = extractNextLink(nextDoc);
+    }
+
+    if (maxItems && data.length > maxItems) {
+      data = data.slice(0, maxItems);
+    }
+
     return {
       data,
       meta: doc.meta,
       links: doc.links,
-      included: doc.included
+      included
     };
   }
 

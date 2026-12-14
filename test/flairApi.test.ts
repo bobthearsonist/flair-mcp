@@ -57,6 +57,35 @@ test("pagination links to another origin are refused before any request is sent"
   assert.equal(calls.filter((c) => !c.url.startsWith(API)).length, 0);
 });
 
+// Serves an event whose rooms relationship spans two pages.
+const twoPageRooms = (call: Call) => {
+  if (call.url === `${API}/api/schedule-events/e1`) {
+    return Response.json({
+      data: { type: "schedule-events", id: "e1", relationships: { rooms: { links: { related: "/api/schedule-events/e1/rooms" } } } }
+    });
+  }
+  if (call.url.includes("page%5Bnumber%5D=2") || call.url.includes("page[number]=2")) {
+    return Response.json({ data: [{ type: "rooms", id: "r2" }], links: {} });
+  }
+  return Response.json({
+    data: [{ type: "rooms", id: "r1" }],
+    links: { next: `${API}/api/schedule-events/e1/rooms?page[number]=2` }
+  });
+};
+
+test("related resources follow pagination links to the last page", async () => {
+  const calls = mockFetch(twoPageRooms);
+  const result = await new FlairApiClient(tokens).getRelatedResources("schedule-events", "e1", "rooms");
+  assert.deepEqual(result.data.map((r) => r.id), ["r1", "r2"]);
+  assert.equal(calls.filter((c) => c.url.includes("/rooms")).length, 2);
+});
+
+test("an explicit page number returns only that page", async () => {
+  mockFetch(twoPageRooms);
+  const result = await new FlairApiClient(tokens).getRelatedResources("schedule-events", "e1", "rooms", { pageNumber: 2 });
+  assert.deepEqual(result.data.map((r) => r.id), ["r2"]);
+});
+
 test("generic writes are limited to device and schedule resource types by default", () => {
   assert.equal(isWritableResourceType("schedule-events", DEFAULT_WRITE_RESOURCE_TYPES), true);
   assert.equal(isWritableResourceType("Vent-States", DEFAULT_WRITE_RESOURCE_TYPES), true);
